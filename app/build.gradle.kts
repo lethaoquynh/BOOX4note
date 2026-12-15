@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.booxanchoredreader"
-        minSdk = 29 // Android 10 trên BOOX Note 3
+        minSdk = 29
         targetSdk = 30
         versionCode = 1
         versionName = "1.0"
@@ -27,6 +26,9 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        jniLibs {
+            pickFirsts += listOf("**/libc++_shared.so")
+        }
     }
 }
 
@@ -37,7 +39,6 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.google.code.gson:gson:2.10.1")
 
-    // Thư viện cốt lõi cho bút và màn hình E-Ink BOOX
     implementation("com.onyx.android.sdk:onyxsdk-pen:1.4.11")
     implementation("com.onyx.android.sdk:onyxsdk-device:1.2.25")
 }
