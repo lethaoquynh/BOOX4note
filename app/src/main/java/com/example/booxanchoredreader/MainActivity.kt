@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.onyx.android.sdk.api.device.epd.EpdController
+import com.onyx.android.sdk.api.device.epd.UpdateMode
 import com.onyx.android.sdk.data.note.TouchPoint
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
@@ -35,8 +36,8 @@ import java.util.UUID
 data class AnchoredNote(
     val id: String = UUID.randomUUID().toString(),
     val pageIndex: Int,
-    val normX: Float, // Tọa độ X chuẩn hóa (0.0 -> 1.0)
-    val normY: Float, // Tọa độ Y chuẩn hóa (0.0 -> 1.0)
+    val normX: Float,
+    val normY: Float,
     var title: String = "",
     val strokes: MutableList<List<SimplePoint>> = mutableListOf()
 )
@@ -143,7 +144,6 @@ class MainActivity : AppCompatActivity() {
             override fun onRawDrawingTouchPointMoveReceived(touchPoint: TouchPoint) {}
 
             override fun onRawDrawingTouchPointListReceived(touchPointList: TouchPointList) {
-                // Khi người dùng nhấc bút, SDK trả về toàn bộ tọa độ nét vừa vẽ
                 val stroke = touchPointList.points.map {
                     SimplePoint(it.x, it.y, it.pressure)
                 }
@@ -155,7 +155,6 @@ class MainActivity : AppCompatActivity() {
             override fun onEndRawErasing(b: Boolean, touchPoint: TouchPoint) {}
             override fun onRawErasingTouchPointMoveReceived(touchPoint: TouchPoint) {}
             override fun onRawErasingTouchPointListReceived(touchPointList: TouchPointList) {
-                // Hỗ trợ tẩy bằng đuôi bút Wacom của BOOX Note 3
                 activeNote?.strokes?.clear()
                 runOnUiThread { redrawSurfaceCanvas() }
             }
@@ -191,7 +190,6 @@ class MainActivity : AppCompatActivity() {
 
         val canvas: Canvas = holder.lockCanvas() ?: return
         try {
-            // Nền trắng thuần + kẻ dòng ngang như sổ tay thật
             canvas.drawColor(Color.WHITE)
             val linePaint = Paint().apply {
                 color = Color.LTGRAY
@@ -201,7 +199,6 @@ class MainActivity : AppCompatActivity() {
                 canvas.drawLine(20f, y.toFloat(), (canvas.width - 20).toFloat(), y.toFloat(), linePaint)
             }
 
-            // Vẽ các nét bút đã lưu
             val inkPaint = Paint().apply {
                 color = Color.BLACK
                 style = Paint.Style.STROKE
@@ -215,7 +212,6 @@ class MainActivity : AppCompatActivity() {
                     for (i in 0 until stroke.size - 1) {
                         val p1 = stroke[i]
                         val p2 = stroke[i + 1]
-                        // Hỗ trợ nét thanh đậm theo lực nhấn 4096 mức của Note 3
                         inkPaint.strokeWidth = 2.0f + (p1.pressure * 4.5f)
                         canvas.drawLine(p1.x, p1.y, p2.x, p2.y, inkPaint)
                     }
@@ -236,7 +232,6 @@ class MainActivity : AppCompatActivity() {
                 val viewHeight = pinOverlayLayout.height.toFloat()
                 if (viewWidth <= 0 || viewHeight <= 0) return
 
-                // Tính tọa độ chuẩn hóa (tỷ lệ %) để không bị lệch khi đổi độ phân giải
                 val normX = (e.x / viewWidth).coerceIn(0.02f, 0.95f)
                 val normY = (e.y / viewHeight).coerceIn(0.02f, 0.95f)
 
@@ -312,8 +307,7 @@ class MainActivity : AppCompatActivity() {
         notepadPanel.visibility = View.GONE
         saveNotesToLocal()
         renderPinsForCurrentPage()
-        // Làm tươi màn hình E-Ink để xóa bóng mờ (Ghosting) sau khi đóng Notepad
-        EpdController.invalidate(window.decorView, EpdController.UpdateMode.GC)
+        EpdController.invalidate(window.decorView, UpdateMode.GC)
     }
 
     // 3. MỞ VÀ HIỂN THỊ FILE PDF
@@ -325,7 +319,6 @@ class MainActivity : AppCompatActivity() {
         currentPdfName = uri.lastPathSegment?.replace("[^a-zA-Z0-9]".toRegex(), "_") ?: "book"
         loadNotesFromLocal()
 
-        // Copy tạm vào cache để PdfRenderer đọc ổn định trên Android 10
         val tempFile = File(cacheDir, "current_reading.pdf")
         contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(tempFile).use { output -> input.copyTo(output) }
@@ -346,11 +339,10 @@ class MainActivity : AppCompatActivity() {
         currentPageIndex = index
         val page = renderer.openPage(index)
 
-        // Render độ phân giải cao phù hợp màn hình 227 DPI của BOOX Note 3
         val scale = 2
         val bitmap = Bitmap.createBitmap(page.width * scale, page.height * scale, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(Color.WHITE)
-        page.render(bitmap, null, null, PdfRenderer.PageRenderMode.FOR_DISPLAY)
+        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         page.close()
 
         pdfImageView.setImageBitmap(bitmap)
@@ -382,7 +374,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // Lưu trữ cục bộ vào bộ nhớ máy dưới dạng JSON
     private fun saveNotesToLocal() {
         val file = File(filesDir, "${currentPdfName}_notes.json")
         file.writeText(gson.toJson(anchoredNotes))
